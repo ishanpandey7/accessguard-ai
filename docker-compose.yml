@@ -1,0 +1,78 @@
+services:
+
+  backend:
+    build: ./backend
+
+    container_name: accessguard_backend
+
+    expose:
+      - "8000"
+
+    environment:
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env}
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@postgres/accessguard_ai
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-phi3:mini}
+
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+    volumes:
+      - ./backend:/app
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+
+  frontend:
+    build: ./frontend
+
+    container_name: accessguard_frontend
+
+    expose:
+      - "8501"
+
+    depends_on:
+      - backend
+
+    volumes:
+      - ./frontend:/app
+
+
+  postgres:
+    image: postgres:15
+
+    container_name: accessguard_postgres
+
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: accessguard_ai
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d accessguard_ai"]
+      interval: 5s
+      retries: 10
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+
+  nginx:
+    image: nginx:latest
+
+    container_name: accessguard_nginx
+
+    ports:
+      - "80:80"
+
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf
+
+    depends_on:
+      - backend
+      - frontend
+
+
+volumes:
+  postgres_data:
